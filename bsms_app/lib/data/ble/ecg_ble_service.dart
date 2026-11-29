@@ -120,8 +120,10 @@ class EcgBleService {
                 print('Optional timestamp sync failed: $e');
               }
 
-              // Do NOT auto-start: the ESP stays in standby after connecting and
-              // is started explicitly from the app (startMeasurement()).
+              // Do NOT auto-start: after power-on the ESP is in standby and is
+              // started explicitly from the app (startMeasurement()). If it is
+              // still measuring from before a disconnect (SD backup keeps
+              // running), packets simply resume after subscribing.
 
               // Subscribe to notifications - THIS IS THE MOST CRITICAL PART
               await _subscribeToNotifications(deviceId);

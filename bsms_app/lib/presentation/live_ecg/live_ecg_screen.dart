@@ -50,6 +50,10 @@ class _LiveEcgScreenState extends State<LiveEcgScreen> {
   int _lastPacketHr = 0; // HR reported by ESP firmware, shown outside recording
   int _leadOffFlags = 0; // bit0=LO+, bit1=LO- ; 0 = both electrodes attached
   bool _espActive = false; // ESP measuring (true) vs. standby (false)
+  // Packets still in flight right after the standby command must not flip the
+  // UI back to "active" — ignore them for this long after sending standby.
+  static const Duration _standbyGrace = Duration(seconds: 2);
+  DateTime? _standbySentAt;
 
   RecordingStatus? _recStatus;
   StreamSubscription<EcgPacket>? _packetSub;
@@ -63,8 +67,9 @@ class _LiveEcgScreenState extends State<LiveEcgScreen> {
       setState(() {
         _bleConnected = connected;
         _status = connected ? LiveStatus.connected : LiveStatus.connectionLost;
-        // The ESP stays in standby after connecting — it is started explicitly
-        // via the power button. So it is never active just from connecting.
+        // Unknown until data arrives: the ESP keeps measuring (and writing to
+        // SD) across BLE disconnects, so after a reconnect it may already be
+        // active. _onPacket switches to active as soon as packets come in.
         _espActive = false;
         if (!connected) {
           // Clear stale samples so the chart starts clean on reconnect.
@@ -89,6 +94,17 @@ class _LiveEcgScreenState extends State<LiveEcgScreen> {
   }
 
   void _onPacket(EcgPacket packet) {
+    // Packets only flow while the ESP is measuring → reflect that in the UI
+    // (e.g. after a reconnect while the ESP kept recording to SD).
+    if (!_espActive) {
+      final sent = _standbySentAt;
+      if (sent != null && DateTime.now().difference(sent) < _standbyGrace) {
+        return; // late packet from before the standby command
+      }
+      _espActive = true;
+      if (mounted) setState(() {});
+    }
+
     if (packet.heartRate > 0) _lastPacketHr = packet.heartRate;
 
     // Lead-off (electrode contact loss) — update immediately on change so the
@@ -137,10 +153,13 @@ class _LiveEcgScreenState extends State<LiveEcgScreen> {
   Future<void> _toggleEsp() async {
     if (_espActive) {
       // Going to standby — stop any recording first (no data will follow).
+      // This is the only way to stop the ESP's SD recording.
       if (widget.recordingService.isRecording) await _stopRecording();
+      _standbySentAt = DateTime.now();
       await widget.bleService.standby();
       setState(() => _espActive = false);
     } else {
+      _standbySentAt = null;
       await widget.bleService.startMeasurement();
       setState(() {
         _espActive = true;

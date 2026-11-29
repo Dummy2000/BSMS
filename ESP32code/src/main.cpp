@@ -7,6 +7,8 @@
 #include <BLE2902.h>
 #include <SPI.h>
 #include <SD.h>
+#include <Preferences.h>
+#include <atomic>
 
 // ===== Serial-Ausgabe =====
 // false → im Serial Monitor erscheint nur der SD-Karten-Status
@@ -62,10 +64,24 @@ BLECharacteristic* pCharacteristic = nullptr;
 bool deviceConnected = false;
 
 // ===== Mess-Status =====
-// Der ESP startet im Standby (misst nicht). Die App schaltet ihn per Befehl
-// aktiv (0x01) bzw. zurück in Standby (0x00). Im Standby wird nicht gesampelt
-// und nichts gesendet; BLE bleibt verbindbar.
+// Nach dem Einschalten steht der ESP im Standby (misst nicht, schreibt nichts).
+// Start (0x01) von der App → aktiv: sampeln, per BLE senden (falls verbunden)
+// und auf SD schreiben. Jeder Start legt eine neue EKG_xxx.bin an.
+// Ein BLE-Disconnect beendet die Messung NICHT – die SD-Aufzeichnung läuft als
+// Backup weiter. Nur Standby (0x00) von der App stoppt sie und schließt die Datei.
+//
+// Der Zustand wird im NVS gespeichert: Startet der ESP während einer Messung
+// neu (Brownout, Watchdog, ...), zeichnet er sofort in eine neue Datei weiter auf.
 static volatile bool g_active = false;
+
+// Befehl aus dem BLE-Callback (läuft in einem anderen Task). Ausgeführt wird er
+// in loop(), damit SD und NVS nur aus einem Task angefasst werden.
+// -1 = kein Befehl, 0 = Standby, 1 = Start. Der letzte Befehl gewinnt.
+static std::atomic<int> g_pendingCmd{-1};
+
+Preferences prefs;
+constexpr const char* PREFS_NS         = "ekg";
+constexpr const char* PREFS_KEY_ACTIVE = "active";
 
 // ===== Zeit-Synchronisation =====
 // Die App schickt beim Verbinden die aktuelle Uhrzeit (Unix-ms, 8 Byte LE).
@@ -80,8 +96,10 @@ inline uint64_t realTimestampMs(unsigned long now_ms) {
 }
 
 // ===== SD-Karte =====
-File ekgFile;
-bool sdAvailable = false;
+File ekgFile;                 // nur während einer Messung geöffnet
+char ekgFileName[20] = "";    // Name der aktuellen/letzten Aufnahme
+bool sdCardReady = false;     // Karte erkannt und gemountet
+uint64_t sdSizeMb = 0;
 constexpr unsigned long FLUSH_INTERVAL_MS = 5000;
 unsigned long lastFlushMs = 0;
 
@@ -384,8 +402,8 @@ void printSample(const EcgSample& s) {
 
 // Empfängt Schreibzugriffe der Flutter-App:
 //   8 Bytes  → Unix-Uhrzeit in ms (little-endian uint64) → Zeit-Sync
-//   1 Byte 0x01 → Start-Befehl (reserviert)
-//   1 Byte 0x00 → Stop-Befehl  (reserviert)
+//   1 Byte 0x01 → Start   (Messung + SD-Aufzeichnung in neuer Datei)
+//   1 Byte 0x00 → Standby (Messung beenden, Datei schließen)
 class MyCharCallbacks : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic* pChar) override {
     std::string value = pChar->getValue();
@@ -401,14 +419,9 @@ class MyCharCallbacks : public BLECharacteristicCallbacks {
       LOG_PRINTF("Zeit synchronisiert: %llu ms (Unix-Epoch)\n", wallMs);
     } else if (len == 1) {
       if (data[0] == 0x01) {
-        // Start: aus dem Standby in den aktiven Messbetrieb wechseln.
-        nextSampleTime = micros();   // Sample-Timer zurücksetzen (kein Burst)
-        g_active = true;
-        LOG_PRINTLN("Messung gestartet (aktiv)");
+        g_pendingCmd.store(1);   // Start – ausgeführt in loop()
       } else if (data[0] == 0x00) {
-        // Standby: Sampling/Senden anhalten, BLE bleibt verbunden.
-        g_active = false;
-        LOG_PRINTLN("Standby");
+        g_pendingCmd.store(0);   // Standby – ausgeführt in loop()
       } else {
         LOG_PRINTF("Befehl empfangen: 0x%02X\n", data[0]);
       }
@@ -424,7 +437,7 @@ class MyServerCallbacks: public BLEServerCallbacks {
   }
   void onDisconnect(BLEServer* pServer) override {
     deviceConnected = false;
-    g_active = false;  // bei Trennung zurück in den Standby
+    // Messung + SD-Aufzeichnung laufen bewusst weiter (Backup).
     setLed(false);
     LOG_PRINTLN("Client disconnected");
     BLEDevice::startAdvertising();
@@ -447,37 +460,89 @@ String findNextFilename() {
   return String("/EKG_999.bin");
 }
 
-void setupSD() {
-  sdAvailable = false;
+// Mountet die SD-Karte (ohne Datei anzulegen). Gibt true zurück, wenn bereit.
+bool setupSD() {
+  if (sdCardReady) return true;
 
   if (!SD.begin(SD_CS_PIN)) {
     snprintf(sdStatusMsg, sizeof(sdStatusMsg), "SD-Karte: FEHLER - nicht gefunden!");
     printSdStatus();
-    return;
+    return false;
   }
 
   if (SD.cardType() == CARD_NONE) {
+    SD.end();
     snprintf(sdStatusMsg, sizeof(sdStatusMsg), "SD-Karte: FEHLER - keine Karte erkannt!");
     printSdStatus();
-    return;
+    return false;
   }
 
-  uint64_t sizeMb = SD.cardSize() / (1024 * 1024);
-  String filename = findNextFilename();
+  sdSizeMb    = SD.cardSize() / (1024 * 1024);
+  sdCardReady = true;
+  snprintf(sdStatusMsg, sizeof(sdStatusMsg),
+           "SD-Karte: OK (%llu MB), Standby - keine Aufnahme", sdSizeMb);
+  printSdStatus();
+  return true;
+}
 
+// Legt die nächste freie EKG_xxx.bin an. Ohne Karte läuft die Messung trotzdem
+// (nur BLE); beim nächsten Start wird erneut versucht, die Karte zu mounten.
+void openNewRecordingFile() {
+  if (!setupSD()) return;
+
+  String filename = findNextFilename();
+  snprintf(ekgFileName, sizeof(ekgFileName), "%s", filename.c_str());
   ekgFile = SD.open(filename, FILE_WRITE);
   if (!ekgFile) {
     snprintf(sdStatusMsg, sizeof(sdStatusMsg),
              "SD-Karte: gefunden (%llu MB), FEHLER - %s konnte nicht angelegt werden!",
-             sizeMb, filename.c_str());
+             sdSizeMb, filename.c_str());
     printSdStatus();
     return;
   }
 
-  sdAvailable = true;
   snprintf(sdStatusMsg, sizeof(sdStatusMsg),
-           "SD-Karte: OK (%llu MB), schreibe nach %s", sizeMb, filename.c_str());
+           "SD-Karte: OK (%llu MB), schreibe nach %s", sdSizeMb, filename.c_str());
   printSdStatus();
+}
+
+void closeRecordingFile() {
+  if (!ekgFile) return;
+  ekgFile.close();   // close() flusht die restlichen Daten
+  snprintf(sdStatusMsg, sizeof(sdStatusMsg),
+           "SD-Karte: OK (%llu MB), Standby - %s gespeichert",
+           sdSizeMb, ekgFileName);
+  printSdStatus();
+}
+
+
+// ============================================================================
+//  MESSUNG STARTEN / STOPPEN
+// ============================================================================
+
+// Startet Messung + SD-Aufzeichnung. Läuft schon eine Messung, passiert nichts
+// (z.B. wenn die App nach einem Reconnect noch einmal Start schickt).
+void startMeasurement() {
+  if (g_active) return;
+
+  openNewRecordingFile();
+  batchIndex     = 0;          // kein halbes Paket aus einer früheren Messung
+  nextSampleTime = micros();   // Sample-Timer zurücksetzen (kein Burst)
+  lastFlushMs    = millis();
+  g_active       = true;
+  prefs.putBool(PREFS_KEY_ACTIVE, true);
+  LOG_PRINTLN("Messung gestartet (aktiv)");
+}
+
+// Beendet Messung + SD-Aufzeichnung (nur über den Standby-Befehl der App).
+void stopMeasurement() {
+  if (!g_active) return;
+
+  g_active   = false;
+  batchIndex = 0;
+  closeRecordingFile();
+  prefs.putBool(PREFS_KEY_ACTIVE, false);
+  LOG_PRINTLN("Standby");
 }
 
 
@@ -530,8 +595,12 @@ void setup() {
   if (count > 0) baseline = sum / count;
   LOG_PRINTF("Baseline: %d\n", baseline);
 
-  // ----- SD-Karte -----
+  // ----- SD-Karte (nur mounten, Datei erst beim Start) -----
   setupSD();
+
+  // ----- Gespeicherter Mess-Status -----
+  prefs.begin(PREFS_NS, false);
+  const bool resumeAfterReset = prefs.getBool(PREFS_KEY_ACTIVE, false);
 
   // ----- BLE-Init -----
   BLEDevice::init("EKG-Holter");
@@ -563,6 +632,14 @@ void setup() {
   nextSampleTime = micros();
   lastFlushMs = millis();
   lastSdStatusMs = millis();
+
+  // War vor dem Reset eine Messung aktiv (kein Standby gedrückt)? Dann sofort
+  // weiter aufzeichnen. Bis die App wieder verbindet, sind die Timestamps
+  // boot-relativ (keine Uhrzeit vom Handy).
+  if (resumeAfterReset) {
+    LOG_PRINTLN("Messung war vor dem Reset aktiv - wird fortgesetzt");
+    startMeasurement();
+  }
 }
 
 
@@ -577,7 +654,12 @@ void loop() {
     printSdStatus();
   }
 
-  // Standby: nicht sampeln/senden; BLE bleibt im Hintergrund verbindbar.
+  // Befehl von der App (Start/Standby) ausführen
+  const int cmd = g_pendingCmd.exchange(-1);
+  if (cmd == 1)      startMeasurement();
+  else if (cmd == 0) stopMeasurement();
+
+  // Standby: nicht sampeln/senden/schreiben; BLE bleibt im Hintergrund verbindbar.
   if (!g_active) {
     delay(10);
     return;
@@ -626,7 +708,7 @@ void loop() {
         pCharacteristic->notify();
       }
 
-      if (sdAvailable && ekgFile) {
+      if (ekgFile) {
         ekgFile.write((uint8_t*)&currentPacket, sizeof(currentPacket));
         if (now_ms - lastFlushMs >= FLUSH_INTERVAL_MS) {
           ekgFile.flush();

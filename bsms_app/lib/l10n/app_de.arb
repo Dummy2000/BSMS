@@ -131,5 +131,19 @@
   "permStorageDesc": "SD-Karten-Dateien auf älteren Android-Versionen importieren.",
   "permPermanentlyDenied": "Eine Berechtigung wurde dauerhaft verweigert. Bitte erlaube den Zugriff in den App-Einstellungen.",
   "permOpenSettings": "Einstellungen öffnen",
-  "permGrant": "Berechtigungen erteilen"
+  "permGrant": "Berechtigungen erteilen",
+  "statusSearchingDevice": "Suche {name} …",
+  "statusConnecting": "Verbinde mit {name} …",
+  "statusReconnecting": "Verbindung verloren – verbinde automatisch neu …",
+  "bleCancelTooltip": "Verbinden abbrechen",
+  "deviceMenuTooltip": "Gerät",
+  "deviceChoose": "Gerät wählen …",
+  "deviceForget": "Gerät vergessen",
+  "deviceNone": "Kein Gerät gekoppelt",
+  "deviceCurrent": "Gerät: {name}",
+  "devicePickerTitle": "EKG-Holter wählen",
+  "devicePickerScanning": "Suche … das Gerät muss eingeschaltet und in der Nähe sein.",
+  "deviceSignal": "Signal {rssi} dBm",
+  "recNotifTitle": "EKG-Aufnahme läuft",
+  "recNotifText": "Hält die Bluetooth-Verbindung zum EKG-Holter aufrecht."
 }

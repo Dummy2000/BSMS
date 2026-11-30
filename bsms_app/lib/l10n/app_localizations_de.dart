@@ -412,4 +412,57 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get permGrant => 'Berechtigungen erteilen';
+
+  @override
+  String statusSearchingDevice(String name) {
+    return 'Suche $name …';
+  }
+
+  @override
+  String statusConnecting(String name) {
+    return 'Verbinde mit $name …';
+  }
+
+  @override
+  String get statusReconnecting =>
+      'Verbindung verloren – verbinde automatisch neu …';
+
+  @override
+  String get bleCancelTooltip => 'Verbinden abbrechen';
+
+  @override
+  String get deviceMenuTooltip => 'Gerät';
+
+  @override
+  String get deviceChoose => 'Gerät wählen …';
+
+  @override
+  String get deviceForget => 'Gerät vergessen';
+
+  @override
+  String get deviceNone => 'Kein Gerät gekoppelt';
+
+  @override
+  String deviceCurrent(String name) {
+    return 'Gerät: $name';
+  }
+
+  @override
+  String get devicePickerTitle => 'EKG-Holter wählen';
+
+  @override
+  String get devicePickerScanning =>
+      'Suche … das Gerät muss eingeschaltet und in der Nähe sein.';
+
+  @override
+  String deviceSignal(int rssi) {
+    return 'Signal $rssi dBm';
+  }
+
+  @override
+  String get recNotifTitle => 'EKG-Aufnahme läuft';
+
+  @override
+  String get recNotifText =>
+      'Hält die Bluetooth-Verbindung zum EKG-Holter aufrecht.';
 }

@@ -403,4 +403,54 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get permGrant => '権限を許可';
+
+  @override
+  String statusSearchingDevice(String name) {
+    return '$name を検索中 …';
+  }
+
+  @override
+  String statusConnecting(String name) {
+    return '$name に接続中 …';
+  }
+
+  @override
+  String get statusReconnecting => '接続が切れました – 自動的に再接続中 …';
+
+  @override
+  String get bleCancelTooltip => '接続をキャンセル';
+
+  @override
+  String get deviceMenuTooltip => 'デバイス';
+
+  @override
+  String get deviceChoose => 'デバイスを選択 …';
+
+  @override
+  String get deviceForget => 'デバイスを削除';
+
+  @override
+  String get deviceNone => 'ペアリング済みのデバイスなし';
+
+  @override
+  String deviceCurrent(String name) {
+    return 'デバイス: $name';
+  }
+
+  @override
+  String get devicePickerTitle => 'EKG-Holter を選択';
+
+  @override
+  String get devicePickerScanning => '検索中 … デバイスの電源を入れ、近くに置いてください。';
+
+  @override
+  String deviceSignal(int rssi) {
+    return '信号 $rssi dBm';
+  }
+
+  @override
+  String get recNotifTitle => '心電図を記録中';
+
+  @override
+  String get recNotifText => 'EKG-Holter との Bluetooth 接続を維持します。';
 }

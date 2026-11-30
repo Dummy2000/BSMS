@@ -10,6 +10,7 @@ import '../../domain/processing/r_peak_detector.dart';
 import '../../domain/processing/event_detection_service.dart';
 import '../../domain/processing/hrv_calculator.dart';
 import '../../app/app_mode.dart';
+import '../../app/clock_format.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n_ext.dart';
 
@@ -280,32 +281,22 @@ class _ImportedSessionScreenState extends State<ImportedSessionScreen> {
         .toList();
   }
 
-  static const int _utcOffsetMs = 2 * 3600 * 1000; // Vienna UTC+2 (CEST)
-
-  String _formatAsViennaTime(int ms) {
-    final dayMs = (ms + _utcOffsetMs) % 86400000;
-    final h = dayMs ~/ 3600000;
-    final m = ((dayMs % 3600000) ~/ 60000).toString().padLeft(2, '0');
-    final s = ((dayMs % 60000) ~/ 1000).toString().padLeft(2, '0');
-    return '$h:$m:$s';
+  /// Label for a position [relMs] ms after the first sample: wall-clock time
+  /// in the phone's time zone when the recording start is known, otherwise
+  /// the elapsed time since the start of the recording.
+  String _formatRecordingTime(int relMs) {
+    final startMs = widget.session.firstSampleTimestampMs;
+    return isWallClockMs(startMs)
+        ? formatClockTime(startMs + relMs)
+        : _msToTime(relMs);
   }
 
-  String _formatWindowPosition() {
-    if (_isFileBacked) {
-      return _formatAsViennaTime(
-          _windowStart * 2 + widget.session.firstSampleTimestampMs);
-    }
-    if (widget.session.samples.isNotEmpty) {
-      final rawMs = widget.session.samples.first.timestampMs + _windowStart * 2;
-      return _formatAsViennaTime(rawMs);
-    }
-    return _msToTime(_windowStart * 2);
-  }
+  // Sample timestamps start at 0 for both session types (file-backed: made
+  // relative by SessionReader; SD imports: sample index × 2 ms).
+  String _formatWindowPosition() => _formatRecordingTime(_windowStart * 2);
 
-  /// Formats an event timestamp (recording-relative for file-backed, absolute
-  /// sample ms for in-memory) as real Vienna wall-clock time.
-  String _eventTimeFmt(int ms) => _formatAsViennaTime(
-      ms + (_isFileBacked ? widget.session.firstSampleTimestampMs : 0));
+  /// Formats an event timestamp (ms from the start of the recording).
+  String _eventTimeFmt(int ms) => _formatRecordingTime(ms);
 
   List<PlotBand> _episodeBands() {
     if (_events.isEmpty) return const [];

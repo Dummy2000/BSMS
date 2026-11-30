@@ -9,6 +9,7 @@
 #include <SD.h>
 #include <Preferences.h>
 #include <atomic>
+#include <esp_mac.h>
 
 // ===== Serial-Ausgabe =====
 // false → im Serial Monitor erscheint nur der SD-Karten-Status
@@ -46,9 +47,11 @@ constexpr uint8_t LED_PIN      = 2;
 constexpr bool    LED_ACTIVE_LOW = false;
 #endif
 
-// ===== Timezone =====
-// Vienna: UTC+1 (CET, winter) or UTC+2 (CEST, summer — currently active)
-constexpr int UTC_OFFSET_HOURS = 2;
+// ===== Zeitzone =====
+// UTC-Offset des Handys in Minuten (inkl. Sommerzeit), schickt die App beim
+// Verbinden. Nur für die lokale Uhrzeit im Serial-Log; Timestamps bleiben UTC.
+// 0 (= UTC), bis die App ihn gesendet hat.
+static volatile int32_t g_utcOffsetMin = 0;
 
 // ===== Sampling =====
 constexpr float SAMPLE_RATE_HZ        = 500.0f;
@@ -62,6 +65,7 @@ int16_t baseline = 13200;
 // ===== BLE Globals =====
 BLECharacteristic* pCharacteristic = nullptr;
 bool deviceConnected = false;
+char bleDeviceName[24] = "EKG-Holter";  // wird in setup() eindeutig gemacht
 
 // ===== Mess-Status =====
 // Nach dem Einschalten steht der ESP im Standby (misst nicht, schreibt nichts).
@@ -376,8 +380,9 @@ void detectPeakPT(float mwiValue, unsigned long now_ms) {
 void printSample(const EcgSample& s) {
   uint32_t hours, minutes, seconds, ms_part;
   if (g_timeSynced) {
-    // Real wall-clock time: apply Vienna offset and extract time-of-day
-    uint64_t dayMs = (s.timestamp_ms + (uint64_t)UTC_OFFSET_HOURS * 3600000ULL) % 86400000ULL;
+    // Real wall-clock time: apply the phone's UTC offset, extract time-of-day
+    int64_t  localMs = (int64_t)s.timestamp_ms + (int64_t)g_utcOffsetMin * 60000LL;
+    uint64_t dayMs   = (uint64_t)(((localMs % 86400000LL) + 86400000LL) % 86400000LL);
     hours   = (uint32_t)(dayMs / 3600000ULL);
     minutes = (uint32_t)((dayMs % 3600000ULL) / 60000ULL);
     seconds = (uint32_t)((dayMs % 60000ULL)   / 1000ULL);
@@ -402,6 +407,7 @@ void printSample(const EcgSample& s) {
 
 // Empfängt Schreibzugriffe der Flutter-App:
 //   8 Bytes  → Unix-Uhrzeit in ms (little-endian uint64) → Zeit-Sync
+//   4 Bytes  → UTC-Offset des Handys in Minuten (little-endian int32)
 //   1 Byte 0x01 → Start   (Messung + SD-Aufzeichnung in neuer Datei)
 //   1 Byte 0x00 → Standby (Messung beenden, Datei schließen)
 class MyCharCallbacks : public BLECharacteristicCallbacks {
@@ -417,6 +423,13 @@ class MyCharCallbacks : public BLECharacteristicCallbacks {
       g_syncBootMs = (uint32_t)millis();
       g_timeSynced = true;
       LOG_PRINTF("Zeit synchronisiert: %llu ms (Unix-Epoch)\n", wallMs);
+    } else if (len == 4) {
+      int32_t offsetMin = 0;
+      memcpy(&offsetMin, data, 4);
+      if (offsetMin >= -14 * 60 && offsetMin <= 14 * 60) {  // gültige Zeitzonen
+        g_utcOffsetMin = offsetMin;
+        LOG_PRINTF("UTC-Offset: %ld min\n", (long)offsetMin);
+      }
     } else if (len == 1) {
       if (data[0] == 0x01) {
         g_pendingCmd.store(1);   // Start – ausgeführt in loop()
@@ -603,7 +616,15 @@ void setup() {
   const bool resumeAfterReset = prefs.getBool(PREFS_KEY_ACTIVE, false);
 
   // ----- BLE-Init -----
-  BLEDevice::init("EKG-Holter");
+  // Eindeutiger Name aus den letzten 2 Bytes der Bluetooth-MAC, z.B.
+  // "EKG-Holter-A1B2". So kann die App mehrere Geräte unterscheiden; die
+  // Endung passt zur Geräte-ID (MAC), die Android in der App anzeigt.
+  uint8_t btMac[6];
+  esp_read_mac(btMac, ESP_MAC_BT);
+  snprintf(bleDeviceName, sizeof(bleDeviceName), "EKG-Holter-%02X%02X",
+           btMac[4], btMac[5]);
+
+  BLEDevice::init(bleDeviceName);
   BLEDevice::setMTU(247);
 
   BLEServer* pServer = BLEDevice::createServer();
@@ -624,9 +645,15 @@ void setup() {
   BLEAdvertising* pAdvertising = BLEDevice::getAdvertising();
   pAdvertising->addServiceUUID(SERVICE_UUID);
   pAdvertising->setScanResponse(true);
+  // Scan-Response nur mit dem Namen: Standardmäßig käme dort zusätzlich die
+  // 128-Bit-UUID hinein (18 Bytes) – zusammen mit dem längeren Namen wird das
+  // 31-Byte-Limit knapp und der Name würde ggf. gekürzt.
+  BLEAdvertisementData scanResponse;
+  scanResponse.setName(bleDeviceName);
+  pAdvertising->setScanResponseData(scanResponse);
   BLEDevice::startAdvertising();
 
-  LOG_PRINTLN("BLE Advertising gestartet als 'EKG-Holter'");
+  LOG_PRINTF("BLE Advertising gestartet als '%s'\n", bleDeviceName);
   LOG_PRINTF("Paketgröße: %u Bytes\n", sizeof(EcgPacket));
 
   nextSampleTime = micros();

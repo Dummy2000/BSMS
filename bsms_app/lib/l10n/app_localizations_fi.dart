@@ -411,4 +411,56 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get permGrant => 'Myönnä luvat';
+
+  @override
+  String statusSearchingDevice(String name) {
+    return 'Etsitään laitetta $name …';
+  }
+
+  @override
+  String statusConnecting(String name) {
+    return 'Yhdistetään laitteeseen $name …';
+  }
+
+  @override
+  String get statusReconnecting =>
+      'Yhteys katkesi – yhdistetään automaattisesti uudelleen …';
+
+  @override
+  String get bleCancelTooltip => 'Peruuta yhdistäminen';
+
+  @override
+  String get deviceMenuTooltip => 'Laite';
+
+  @override
+  String get deviceChoose => 'Valitse laite …';
+
+  @override
+  String get deviceForget => 'Unohda laite';
+
+  @override
+  String get deviceNone => 'Ei paritettua laitetta';
+
+  @override
+  String deviceCurrent(String name) {
+    return 'Laite: $name';
+  }
+
+  @override
+  String get devicePickerTitle => 'Valitse EKG-Holter';
+
+  @override
+  String get devicePickerScanning =>
+      'Etsitään … laitteen on oltava päällä ja lähellä.';
+
+  @override
+  String deviceSignal(int rssi) {
+    return 'Signaali $rssi dBm';
+  }
+
+  @override
+  String get recNotifTitle => 'EKG-tallennus käynnissä';
+
+  @override
+  String get recNotifText => 'Pitää Bluetooth-yhteyden EKG-Holteriin auki.';
 }

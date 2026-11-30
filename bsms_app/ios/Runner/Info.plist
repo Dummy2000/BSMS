@@ -72,5 +72,9 @@
 	<string>Wird benötigt, um den EKG-Holter über Bluetooth zu verbinden und Messdaten zu empfangen.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Wird für die Erkennung von Geräten im lokalen Netzwerk benötigt.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
 </dict>
 </plist>

@@ -5,8 +5,8 @@ import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 class BleService {
   final FlutterReactiveBle _ble = FlutterReactiveBle();
 
-  /// Starts scanning for BLE devices.
-  /// We do not filter by service UUID because the ESP32 advertises without it.
+  /// Starts scanning for BLE devices. Cancel the subscription to stop.
+  /// No service-UUID filter: devices are matched by name / id instead.
   Stream<DiscoveredDevice> scanForDevices() {
     return _ble.scanForDevices(
       withServices: [], // No filter → discover all devices
@@ -14,8 +14,9 @@ class BleService {
     );
   }
 
-  /// Stops scanning.
-  void stopScan() {
-    _ble.deinitialize(); // Safely stops scanning
-  }
+  /// Stops scanning by deinitializing the BLE client.
+  ///
+  /// Caution: on Android this also drops ALL open connections — only call it
+  /// while no device is connected (before connecting, or when stopping).
+  Future<void> stopScan() => _ble.deinitialize();
 }

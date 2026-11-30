@@ -131,5 +131,19 @@
   "permStorageDesc": "SD-korttitiedostojen tuonti vanhemmissa Android-versioissa.",
   "permPermanentlyDenied": "Lupa evättiin pysyvästi. Salli käyttö sovelluksen asetuksista.",
   "permOpenSettings": "Avaa asetukset",
-  "permGrant": "Myönnä luvat"
+  "permGrant": "Myönnä luvat",
+  "statusSearchingDevice": "Etsitään laitetta {name} …",
+  "statusConnecting": "Yhdistetään laitteeseen {name} …",
+  "statusReconnecting": "Yhteys katkesi – yhdistetään automaattisesti uudelleen …",
+  "bleCancelTooltip": "Peruuta yhdistäminen",
+  "deviceMenuTooltip": "Laite",
+  "deviceChoose": "Valitse laite …",
+  "deviceForget": "Unohda laite",
+  "deviceNone": "Ei paritettua laitetta",
+  "deviceCurrent": "Laite: {name}",
+  "devicePickerTitle": "Valitse EKG-Holter",
+  "devicePickerScanning": "Etsitään … laitteen on oltava päällä ja lähellä.",
+  "deviceSignal": "Signaali {rssi} dBm",
+  "recNotifTitle": "EKG-tallennus käynnissä",
+  "recNotifText": "Pitää Bluetooth-yhteyden EKG-Holteriin auki."
 }

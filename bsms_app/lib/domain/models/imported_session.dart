@@ -43,8 +43,10 @@ class ImportedSession {
   /// Path to the 51-byte-per-block binary file. Null for in-memory sessions.
   final String? filePath;
 
-  /// Absolute Unix timestamp (ms) of the very first sample in [filePath].
-  /// Used by [SessionReader] to convert absolute file timestamps to relative ones.
+  /// Absolute Unix timestamp (ms) of the very first sample.
+  /// File-backed: used by [SessionReader] to convert absolute file timestamps
+  /// to relative ones. SD imports: wall-clock start of the recording, 0 if
+  /// unknown. Also used to show times of day in the session screen.
   final int firstSampleTimestampMs;
 
   /// Total sample count for file-backed sessions (0 for in-memory).

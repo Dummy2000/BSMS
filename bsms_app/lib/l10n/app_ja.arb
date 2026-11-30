@@ -131,5 +131,19 @@
   "permStorageDesc": "古いAndroidでSDカードのファイルをインポートします。",
   "permPermanentlyDenied": "権限が完全に拒否されました。アプリの設定でアクセスを許可してください。",
   "permOpenSettings": "設定を開く",
-  "permGrant": "権限を許可"
+  "permGrant": "権限を許可",
+  "statusSearchingDevice": "{name} を検索中 …",
+  "statusConnecting": "{name} に接続中 …",
+  "statusReconnecting": "接続が切れました – 自動的に再接続中 …",
+  "bleCancelTooltip": "接続をキャンセル",
+  "deviceMenuTooltip": "デバイス",
+  "deviceChoose": "デバイスを選択 …",
+  "deviceForget": "デバイスを削除",
+  "deviceNone": "ペアリング済みのデバイスなし",
+  "deviceCurrent": "デバイス: {name}",
+  "devicePickerTitle": "EKG-Holter を選択",
+  "devicePickerScanning": "検索中 … デバイスの電源を入れ、近くに置いてください。",
+  "deviceSignal": "信号 {rssi} dBm",
+  "recNotifTitle": "心電図を記録中",
+  "recNotifText": "EKG-Holter との Bluetooth 接続を維持します。"
 }

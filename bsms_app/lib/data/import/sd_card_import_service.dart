@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
+import '../../app/clock_format.dart';
 import '../../data/ble/ecg_packet_parser.dart';
 import '../../domain/ecg_sample.dart';
 import '../../domain/models/imported_session.dart';
@@ -59,6 +60,9 @@ class SdCardImportService {
     int skippedBlocks    = 0;
     int missingPackets   = 0;
     int? lastCounter;
+    // Wall-clock time (Unix ms) of the first sample; 0 = unknown (legacy
+    // format, or the ESP had no time from the app when the file started).
+    int startEpochMs     = 0;
     bool inLeadOff       = false;
     int  leadOffStart    = 0;
 
@@ -67,12 +71,18 @@ class SdCardImportService {
     for (int blockIdx = 0; blockIdx < totalBlocks; blockIdx++) {
       final offset = blockIdx * blockSize;
 
-      // Counter / block index in first 4 bytes — used only for gap detection.
-      final counter = bd.getUint32(offset, Endian.little);
-      if (lastCounter != null && counter != lastCounter + 1) {
-        missingPackets += (counter - lastCounter - 1).abs();
+      // Gap detection — legacy format only, whose first 4 bytes are a block
+      // counter. In the new format they are part of a ms timestamp, which
+      // advances by 40 per packet and jumps whenever the app (re)syncs the
+      // ESP's clock. The firmware writes every packet to SD (a reset starts a
+      // new file), so a new-format file has no lost packets to count.
+      if (!isNew) {
+        final counter = bd.getUint32(offset, Endian.little);
+        if (lastCounter != null && counter != lastCounter + 1) {
+          missingPackets += (counter - lastCounter - 1).abs();
+        }
+        lastCounter = counter;
       }
-      lastCounter = counter;
 
       // Header layout (both formats):
       //   sampleOffset - 3 = hr_avg
@@ -88,6 +98,12 @@ class SdCardImportService {
       }
 
       final blockStartMs = blockIdx * samplesPerPacket * sampleIntervalMs;
+
+      // Recording start from the first valid block's real timestamp.
+      if (isNew && startEpochMs == 0 && samples.isEmpty) {
+        final ts = bd.getInt64(offset, Endian.little);
+        if (isWallClockMs(ts)) startEpochMs = ts - blockStartMs;
+      }
 
       // Transmitted HR (0 = not yet calculated by firmware).
       if (hrAvg > 0) {
@@ -125,6 +141,7 @@ class SdCardImportService {
       sourceFile: fileName,
       importedAt: DateTime.now(),
       samples: samples,
+      firstSampleTimestampMs: startEpochMs,
       skippedPackets: skippedBlocks + missingPackets,
       hrData: hrData,
       leadOffIntervals: leadOffIntervals,

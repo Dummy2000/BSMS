@@ -52,7 +52,7 @@ flutter run
 
 ## Project Notes
 
-- BLE device name: `EKG-Holter`
+- BLE device name: `EKG-Holter-XXXX` (XXXX = last 4 hex digits of the Bluetooth MAC, so several devices can be told apart). The app remembers the chosen device and reconnects to it automatically.
 - BLE service UUID: `4fafc201-1fb5-459e-8fcc-c5c9c331914b`
 - BLE characteristic UUID: `beb5483e-36e1-4688-b7f5-ea07361b26a8`
 - Packet format: 47 bytes, little-endian, 20 samples per packet

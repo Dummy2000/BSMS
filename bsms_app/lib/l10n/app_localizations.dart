@@ -823,6 +823,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Grant permissions'**
   String get permGrant;
+
+  /// No description provided for @statusSearchingDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching for {name} …'**
+  String statusSearchingDevice(String name);
+
+  /// No description provided for @statusConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to {name} …'**
+  String statusConnecting(String name);
+
+  /// No description provided for @statusReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost – reconnecting automatically …'**
+  String get statusReconnecting;
+
+  /// No description provided for @bleCancelTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel connecting'**
+  String get bleCancelTooltip;
+
+  /// No description provided for @deviceMenuTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get deviceMenuTooltip;
+
+  /// No description provided for @deviceChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose device …'**
+  String get deviceChoose;
+
+  /// No description provided for @deviceForget.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget device'**
+  String get deviceForget;
+
+  /// No description provided for @deviceNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No device paired'**
+  String get deviceNone;
+
+  /// No description provided for @deviceCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Device: {name}'**
+  String deviceCurrent(String name);
+
+  /// No description provided for @devicePickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose EKG-Holter'**
+  String get devicePickerTitle;
+
+  /// No description provided for @devicePickerScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching … the device must be switched on and nearby.'**
+  String get devicePickerScanning;
+
+  /// No description provided for @deviceSignal.
+  ///
+  /// In en, this message translates to:
+  /// **'Signal {rssi} dBm'**
+  String deviceSignal(int rssi);
+
+  /// No description provided for @recNotifTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'ECG recording running'**
+  String get recNotifTitle;
+
+  /// No description provided for @recNotifText.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps the Bluetooth connection to the EKG-Holter alive.'**
+  String get recNotifText;
 }
 
 class _AppLocalizationsDelegate
